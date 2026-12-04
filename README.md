@@ -12,7 +12,8 @@ tool. The escape hatch for writes is the **mongosh** launcher (see below).
 
 ## Run
 
-Requirements: Python 3.10+, with `flask` and `pymongo` (see `requirements.txt`).
+Requirements: Python 3.10+, with `flask`, `pymongo` and `waitress` (see `requirements.txt`; waitress is only
+  used by `--serve` mode).
 
 ```bash
 # from the project root
