@@ -26,7 +26,7 @@ private and never send it onward.
     pip install pyinstaller
     pyinstaller Decompass.spec
 
-Output: dist\Decompass.exe (single file, ~30 MB). Double-click to run;
+Output: dist\Decompass.exe (single file, ~15 MB). Double-click to run;
 connections.json is created next to the .exe. The build is per-OS: build on
 Windows for a Windows exe. Antivirus may flag one-file PyInstaller exes; if so,
 run from source instead.

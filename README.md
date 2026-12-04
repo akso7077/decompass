@@ -263,7 +263,7 @@ pip install pyinstaller
 pyinstaller Decompass.spec
 ```
 
-Output: **`dist/Decompass.exe`** (~30 MB, self-contained). Double-click it — it
+Output: **`dist/Decompass.exe`** (~15 MB, self-contained). Double-click it — it
 starts the local server, prints the URL, and opens your browser to
 `http://127.0.0.1:5057`.
 
