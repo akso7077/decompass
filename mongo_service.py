@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -435,10 +436,29 @@ class MongoService:
                 creationflags=CREATE_NEW_CONSOLE,
                 close_fds=True,
             )
+        elif sys.platform == "darwin":
+            # Without a terminal, mongosh would start headless. Ask Terminal.app
+            # to run it; shlex-quote for the shell, then escape for AppleScript.
+            cmd = shlex.join([binary, target_uri])
+            cmd = cmd.replace("\\", "\\\\").replace('"', '\\"')
+            subprocess.Popen([
+                "osascript",
+                "-e", f'tell application "Terminal" to do script "{cmd}"',
+                "-e", 'tell application "Terminal" to activate',
+            ])
         else:
-            # Linux/macOS: best-effort terminal launch. Most setups will
-            # run mongosh in the same shell — fine for a personal tool.
-            subprocess.Popen([binary, target_uri])
+            # Linux: first available terminal emulator.
+            for term in ("x-terminal-emulator", "gnome-terminal", "konsole", "xterm"):
+                term_path = shutil.which(term)
+                if term_path:
+                    flag = "--" if term == "gnome-terminal" else "-e"
+                    subprocess.Popen([term_path, flag, binary, target_uri])
+                    break
+            else:
+                raise FileNotFoundError(
+                    "no terminal emulator found (tried x-terminal-emulator, "
+                    "gnome-terminal, konsole, xterm)"
+                )
 
         return {
             "binary": binary,

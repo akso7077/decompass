@@ -51,6 +51,9 @@ app = Flask(
     template_folder=resource_path("templates"),
     static_folder=resource_path("static"),
 )
+# Preserve server field order: documents and compound-index keys are ordered in
+# MongoDB, and Flask's default alphabetical sort would scramble them.
+app.json.sort_keys = False
 service = MongoService()
 
 # Default sync wait window for read jobs. Below this the request blocks
