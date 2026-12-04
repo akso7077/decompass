@@ -1,0 +1,14 @@
+{
+  "connections": [
+    {
+      "name": "local",
+      "uri": "mongodb://localhost:27017/",
+      "default_db": null
+    },
+    {
+      "name": "example-atlas",
+      "uri": "mongodb+srv://<username>:<password>@<cluster-host>/<database>?retryWrites=true&w=majority",
+      "default_db": null
+    }
+  ]
+}

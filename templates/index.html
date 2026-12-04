@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Decompass</title>
+  <link rel="icon" type="image/png" href="/static/logo.png" />
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img class="brand-mark" src="/static/logo.png" alt="" aria-hidden="true" />
+      <h1>Decompass</h1>
+      <span class="brand-tag">read-only</span>
+    </div>
+    <span id="status" class="status"></span>
+    <span class="header-spacer"></span>
+    <span class="kbd-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> run</span>
+    <button id="btn-theme" class="btn icon" type="button" title="toggle dark / light theme">🌙</button>
+  </header>
+
+  <main>
+    <aside id="sidebar">
+      <div class="sidebar-head">
+        <h2>Connections</h2>
+        <button id="btn-add-conn" class="btn sm" type="button" title="add a saved connection">+ New</button>
+      </div>
+      <ul id="conn-list" class="tree"></ul>
+      <div id="sidebar-empty" class="sidebar-empty" hidden>
+        <p>No saved connections yet.</p>
+        <button class="btn primary sm" type="button" data-action="add-conn">Add a connection</button>
+      </div>
+    </aside>
+
+    <div id="sidebar-resizer" title="drag to resize sidebar"></div>
+
+    <section id="workspace">
+      <!-- Tab bar: each tab is its own collection/pipeline workspace.
+           Tabs are independent — one tab's slow query never blocks others. -->
+      <div id="tab-bar" class="tab-bar">
+        <div id="tab-strip" class="tab-strip"></div>
+        <button id="btn-new-tab" class="tab-new" title="duplicate the current tab" type="button">+</button>
+      </div>
+
+      <!-- Per-tab panels live inside #tab-panes. Hidden tabs keep their DOM
+           so results and scroll position survive a tab switch. -->
+      <div id="tab-panes"></div>
+
+      <!-- Empty state shown when no tabs are open. -->
+      <div id="empty-state" class="empty-state">
+        <div class="empty-card">
+          <img class="empty-mark" src="/static/logo.png" alt="" aria-hidden="true" />
+          <h2>Open a collection to start</h2>
+          <p class="muted">Expand a connection in the sidebar and pick a collection.</p>
+          <ul class="empty-tips">
+            <li><b>Click</b> a collection → documents tab</li>
+            <li><kbd>Shift</kbd> + <b>click</b> → pipeline builder</li>
+            <li><b>Right-click</b> → more options (mongosh, views)</li>
+            <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> in any query box → run it</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================ Documents pane ======================== -->
+  <template id="pane-template-docs">
+    <section class="pane pane-docs">
+      <div class="ns-bar">
+        <span class="ns-label"></span>
+        <span class="ns-stats"></span>
+        <span class="spacer"></span>
+        <button class="btn ghost sm btn-open-pipeline" title="open this collection in a pipeline tab" type="button">⇢ Aggregation pipeline</button>
+      </div>
+
+      <div class="query-panel">
+        <div class="query-main">
+          <label class="field grow">
+            <span class="field-label">Filter</span>
+            <input class="q-filter mono" placeholder="{ status: 'A', qty: { $gt: 10 } }" spellcheck="false" autocomplete="off" />
+          </label>
+          <div class="btn-row">
+            <button class="btn primary btn-find" type="button" title="run find (Ctrl+Enter)">Find</button>
+            <button class="btn btn-count" type="button" title="exact count — runs in the background, you can keep working">Count</button>
+            <button class="btn btn-sample" type="button" title="random sample of 'limit' docs ($sample)">Sample</button>
+            <button class="btn ghost btn-recent" type="button" title="recent queries for this collection">History ▾</button>
+          </div>
+        </div>
+        <details class="query-options">
+          <summary><span class="opt-caret">▸</span> Options <span class="opt-summary"></span></summary>
+          <div class="query-opts">
+            <label class="field grow"><span class="field-label">Projection</span>
+              <input class="q-projection mono" placeholder="{ name: 1, _id: 0 }" spellcheck="false" autocomplete="off" /></label>
+            <label class="field grow"><span class="field-label">Sort</span>
+              <input class="q-sort mono" placeholder="{ _id: -1 }" spellcheck="false" autocomplete="off" /></label>
+            <label class="field num"><span class="field-label">Skip</span>
+              <input class="q-skip" type="number" value="0" min="0" /></label>
+            <label class="field num"><span class="field-label">Limit</span>
+              <input class="q-limit" type="number" value="50" min="1" max="500" /></label>
+            <label class="field num" title="server-side maxTimeMS for find / count / explain / sample (1–1800 s). Over 60 s runs as an isolated background job.">
+              <span class="field-label">Timeout (s)</span>
+              <input class="q-timeout" type="number" value="10" min="1" max="1800" /></label>
+          </div>
+        </details>
+      </div>
+
+      <div class="result-bar">
+        <nav class="tabs subtabs-main">
+          <button data-sub="docs" class="active">Documents</button>
+          <button data-sub="json">JSON</button>
+          <button data-sub="schema">Schema</button>
+          <button data-sub="indexes">Indexes</button>
+          <button data-sub="constraints">Constraints</button>
+          <button data-sub="explain">Explain</button>
+        </nav>
+        <span class="spacer"></span>
+        <span class="count-status" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="count-status-text"></span>
+          <a class="count-cancel" href="#" title="cancel the running count">cancel</a>
+        </span>
+        <span class="run-state docs-meta"></span>
+        <button class="btn danger sm btn-cancel-query" type="button" title="cancel running query" hidden>Cancel</button>
+        <div class="pager" hidden>
+          <button class="btn sm icon btn-prev" type="button" title="previous page">‹</button>
+          <span class="pager-range"></span>
+          <button class="btn sm icon btn-next" type="button" title="next page">›</button>
+        </div>
+      </div>
+
+      <div class="error-banner docs-error" hidden></div>
+
+      <section class="subtab subtab-docs active">
+        <div class="docs-tree"></div>
+      </section>
+
+      <section class="subtab subtab-json">
+        <pre class="docs-json result"></pre>
+      </section>
+
+      <section class="subtab subtab-schema">
+        <div class="sub-toolbar">
+          <button class="btn btn-sample-schema" type="button" title="sample documents and infer field types (uses Limit as sample size, capped at 200)">Analyze sample</button>
+          <span class="schema-sample-meta muted"></span>
+        </div>
+        <div class="schema-fields-out"></div>
+      </section>
+
+      <section class="subtab subtab-indexes">
+        <div class="sub-toolbar indexes-toolbar">
+          <button class="btn btn-refresh-indexes" type="button" title="reload indexes + usage from server (clears cache)">↻ Refresh</button>
+          <span class="indexes-meta muted"></span>
+        </div>
+        <div class="indexes-out"></div>
+      </section>
+
+      <section class="subtab subtab-constraints">
+        <div class="subtabs sub-constraints">
+          <button data-sub="formatted" class="active">Formatted</button>
+          <button data-sub="json">JSON</button>
+        </div>
+        <div class="cstr-formatted active">
+          <div class="constraints-summary schema-summary"></div>
+          <h3 class="schema-h">Constraints</h3>
+          <div class="constraints-table"></div>
+          <h3 class="schema-h">Validator rules</h3>
+          <div class="constraints-validator-block"></div>
+        </div>
+        <pre class="cstr-json result"></pre>
+      </section>
+
+      <section class="subtab subtab-explain">
+        <div class="sub-toolbar explain-toolbar">
+          <button class="btn primary btn-explain" type="button">Explain current query</button>
+          <label class="check explain-exec-toggle" title="queryPlanner only plans the query (instant). executionStats runs it to gather real timings &amp; docs-examined — slower on big/unindexed queries.">
+            <input type="checkbox" class="explain-exec" /> execution stats <span class="muted">(runs the query)</span>
+          </label>
+          <span class="explain-meta muted"></span>
+        </div>
+        <nav class="subtabs sub-explain">
+          <button data-sub="tree" class="active">Plan</button>
+          <button data-sub="json">JSON</button>
+        </nav>
+        <div class="explain-tree explain-view active"><div class="placeholder">Shows how the server would run the filter + sort above.<br><span class="muted">Plan-only by default (instant, never executes the query).</span></div></div>
+        <pre class="explain-out explain-view result"></pre>
+      </section>
+    </section>
+  </template>
+
+  <!-- ============================ Pipeline pane ========================= -->
+  <template id="pane-template-pipeline">
+    <section class="pane pane-pipeline">
+      <div class="ns-bar">
+        <span class="ns-label"></span>
+        <span class="ns-stats"></span>
+      </div>
+
+      <div class="view-banner" hidden>
+        <strong>View</strong> on <span class="view-on"></span>
+        <span class="muted">— the view's own stages are locked; add stages below them to refine the output.</span>
+      </div>
+
+      <div class="pipeline-toolbar">
+        <button class="btn primary btn-run-pipeline" type="button" title="run the full pipeline (disabled stages skipped) — Ctrl+Enter">▶ Run</button>
+        <button class="btn btn-add-stage" type="button" title="append a new stage">+ Stage</button>
+        <button class="btn ghost btn-export-pipeline" type="button" title="export this pipeline as code (no DB call)">Export code</button>
+        <button class="btn danger btn-cancel-pipeline" type="button" hidden>Cancel</button>
+        <span class="spacer"></span>
+        <label class="field inline num" title="max documents returned by Run"><span class="field-label">Limit</span>
+          <input class="pipe-limit" type="number" value="50" min="1" max="500" /></label>
+        <label class="field inline num" title="documents shown per stage preview"><span class="field-label">Preview</span>
+          <input class="pipe-preview-size" type="number" value="20" min="1" max="200" /></label>
+        <label class="field inline num" title="server-side maxTimeMS for run + preview (1–1800 s). Over 60 s runs as an isolated background job.">
+          <span class="field-label">Timeout (s)</span>
+          <input class="pipe-timeout" type="number" value="60" min="1" max="1800" /></label>
+      </div>
+
+      <div class="pipe-split">
+        <div class="stage-list"></div>
+        <div class="pipe-output">
+          <div class="result-bar">
+            <span class="section-title">Output</span>
+            <nav class="tabs subtabs-pipe">
+              <button data-sub="docs" class="active">Documents</button>
+              <button data-sub="json">JSON</button>
+            </nav>
+            <span class="spacer"></span>
+            <span class="run-state pipeline-meta"></span>
+          </div>
+          <div class="error-banner pipe-error" hidden></div>
+          <section class="subtab pipe-out-docs active">
+            <div class="docs-tree"><div class="placeholder">Run the pipeline to see its output here.<br><span class="muted">Use <b>Preview</b> on a stage to see what it produces on its own.</span></div></div>
+          </section>
+          <section class="subtab pipe-out-json">
+            <pre class="docs-json result"></pre>
+          </section>
+        </div>
+      </div>
+    </section>
+  </template>
+
+  <!-- Stage card (used by pipeline pane). -->
+  <template id="stage-template">
+    <div class="stage-row">
+      <div class="stage-head">
+        <span class="stage-idx"></span>
+        <select class="stage-op">
+          <option value="$match">$match</option>
+          <option value="$project">$project</option>
+          <option value="$group">$group</option>
+          <option value="$sort">$sort</option>
+          <option value="$limit">$limit</option>
+          <option value="$skip">$skip</option>
+          <option value="$unwind">$unwind</option>
+          <option value="$lookup">$lookup</option>
+          <option value="$addFields">$addFields</option>
+          <option value="$set">$set</option>
+          <option value="$unset">$unset</option>
+          <option value="$count">$count</option>
+          <option value="$facet">$facet</option>
+          <option value="$replaceRoot">$replaceRoot</option>
+          <option value="$bucket">$bucket</option>
+          <option value="$bucketAuto">$bucketAuto</option>
+          <option value="$sortByCount">$sortByCount</option>
+          <option value="$sample">$sample</option>
+          <option value="custom">custom…</option>
+        </select>
+        <input class="stage-custom-op" placeholder="$customOp" hidden />
+        <span class="stage-lock" hidden title="part of the view definition">🔒 view</span>
+        <span class="spacer"></span>
+        <label class="switch" title="enable / disable this stage"><input type="checkbox" class="stage-enabled" checked /><span></span></label>
+        <button class="btn sm ghost stage-preview" title="run stages 1..this and show the output" type="button">Preview</button>
+        <button class="btn sm icon ghost stage-up" title="move up" type="button">↑</button>
+        <button class="btn sm icon ghost stage-down" title="move down" type="button">↓</button>
+        <button class="btn sm icon ghost stage-remove" title="remove stage" type="button">✕</button>
+      </div>
+      <textarea class="stage-body mono" rows="4" spellcheck="false" placeholder="{ field: 'value' }"></textarea>
+      <div class="stage-foot">
+        <span class="stage-meta"></span>
+        <a href="#" class="stage-preview-close" hidden>hide preview</a>
+      </div>
+      <div class="stage-preview-out" hidden></div>
+    </div>
+  </template>
+
+  <!-- Recent queries menu — shared, repositioned per click. -->
+  <div id="recent-menu" class="recent-menu" hidden></div>
+
+  <!-- Sidebar context menu — shared, repositioned per right-click. -->
+  <div id="ctx-menu" class="ctx-menu" hidden></div>
+
+  <!-- Generic modal (confirm dialogs, connection form). -->
+  <div id="modal-overlay" class="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head"><strong class="modal-title"></strong></div>
+      <div class="modal-body"></div>
+      <div class="modal-foot"></div>
+    </div>
+  </div>
+
+  <!-- Pipeline export modal — client-side codegen, no DB call. -->
+  <div id="export-overlay" class="overlay" hidden>
+    <div id="export-modal" class="modal wide" role="dialog" aria-label="export pipeline">
+      <div class="modal-head">
+        <strong>Export pipeline</strong>
+        <nav class="export-langs"></nav>
+        <span class="spacer"></span>
+        <button class="export-copy btn sm" type="button">Copy</button>
+        <button class="export-close btn sm ghost" type="button">Close</button>
+      </div>
+      <pre class="export-code result"></pre>
+    </div>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
