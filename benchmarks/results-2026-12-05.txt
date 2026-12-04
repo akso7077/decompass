@@ -1,0 +1,14 @@
+Phase 0 — calm: cold browse on prod-1..3, then warm (cached) browse
+  calm, cold (first visit)                     n=3   median    13.2 ms   max    27.4 ms
+  calm, warm (metadata cached)                 n=9   median     5.7 ms   max    15.9 ms
+
+Phase 1 — chaos: dead cluster + 15 s query on slow-cluster, browsing others concurrently
+  chaos, cold (fresh clusters)                 n=3   median    30.8 ms   max    54.7 ms
+  chaos, warm (cached)                         n=420 median     9.5 ms   max    44.2 ms
+  chaos, 6 clusters browsed in parallel        n=6   median    18.0 ms   max    18.7 ms
+  same cluster as the 15 s query               n=5   median     8.1 ms   max    11.6 ms
+  dead cluster: 4 requests failed cleanly after 5.0–5.0 s; error: 10.255.255.1:27017: [Errno 51] Network is unreachable (configured timeouts: socketTimeoutMS: 20000.0ms, connec
+  heavy query on slow-cluster: still running during browsing = True; finished in 15.1 s; ok=True status=done
+
+per-step medians under chaos (warm): {'databases': 1.8, 'collections': 1.7, 'stats': 1.7, 'find': 4.1}
+per-step medians under chaos (cold): {'databases': 15.2, 'collections': 3.4, 'stats': 6.6, 'find': 5.6}

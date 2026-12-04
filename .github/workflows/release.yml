@@ -1,0 +1,68 @@
+name: Build Windows exe
+
+# Push a tag like v0.1.0 to build Decompass.exe and publish a GitHub Release.
+# "Run workflow" (workflow_dispatch) builds + smoke-tests without releasing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build Decompass.exe
+        run: pyinstaller Decompass.spec
+
+      - name: Smoke test (exe starts and serves /healthz)
+        shell: pwsh
+        run: |
+          $env:DECOMPASS_PORT = "5057"
+          $p = Start-Process -FilePath "dist\Decompass.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            try {
+              $r = Invoke-RestMethod -Uri "http://127.0.0.1:5057/healthz" -TimeoutSec 2
+              if ($r.ok) { $ok = $true; break }
+            } catch { Start-Sleep -Seconds 1 }
+          }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "Decompass.exe did not answer /healthz within 60s" }
+          Write-Host "healthz OK"
+
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash dist\Decompass.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  Decompass.exe" | Out-File -Encoding ascii dist\Decompass.exe.sha256
+          Get-Content dist\Decompass.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Decompass-windows
+          path: |
+            dist/Decompass.exe
+            dist/Decompass.exe.sha256
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Decompass.exe
+            dist/Decompass.exe.sha256
+          body_path: .github/release-notes.md

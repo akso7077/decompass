@@ -1,16 +1,69 @@
-# Decompass
+<p align="center"><img src="static/logo.png" width="96" height="96" alt="Decompass logo"></p>
 
-A fast, **read-only** MongoDB explorer — the Compass you reach for when Compass
-won't move. Built for clusters with billions of documents and many saved
-connections, where Compass's UI lag on metadata, find, and stats gets in the way
-of daily inspection.
+<h1 align="center">Decompass</h1>
 
-Read-only is non-negotiable: there is no insert/update/delete anywhere in the
-tool. The escape hatch for writes is the **mongosh** launcher (see below).
+<p align="center"><strong>The fast, read-only MongoDB GUI that doesn't get stuck.</strong><br>
+Many clusters. Zero freezes. No accidental writes.</p>
+
+<p align="center">
+  <a href="https://decompass-f4d.pages.dev">Website</a> ·
+  <a href="https://github.com/akso7077/decompass/releases/latest">Download (Windows)</a> ·
+  <a href="#run">Run from source</a> ·
+  <a href="benchmarks/">Benchmark</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="https://github.com/akso7077/decompass/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/akso7077/decompass"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
+  <img alt="Read-only" src="https://img.shields.io/badge/writes-none-brightgreen">
+</p>
+
+**De-compass:** the Compass you reach for when Compass won't move. It's built for
+clusters with billions of documents and many saved connections, where Compass's
+UI lag on metadata, find, and stats gets in the way of daily inspection.
+
+Every cluster, tab, and slow query is isolated, so **a dead cluster or a long
+query never freezes the rest**. Read-only is non-negotiable: there is no
+insert/update/delete anywhere in the tool, so it's safe to point at production.
+The escape hatch for writes is the **mongosh** launcher (see below).
+
+![Decompass with eight connections: a dead cluster shows its error in its own sidebar entry while prod-1 returns 50 documents in 2 ms](docs/images/multi-cluster.png)
+
+### Why it doesn't get stuck
+
+| Stress test: 8 connections, one **unreachable**, one running a **15-second query** | Median | Max |
+|---|---|---|
+| Full browse of a healthy cluster (list DBs, list collections, stats, find 50 docs), cached | 9.5 ms | 44.2 ms |
+| Same, first visit to a cluster | 30.8 ms | 54.7 ms |
+| Six clusters browsed in parallel | 18.0 ms | 18.7 ms |
+| The busy cluster itself, while its 15 s query runs | 8.1 ms | 11.6 ms |
+| The dead cluster | clean error after 5.0 s, shown only on that cluster | |
+
+<sub>Measured on a MacBook against a local `mongod` with fictional data, through Decompass's HTTP API. Each "cluster" is a separate connection with its own client and pool. Real clusters add network latency, and Compass wasn't part of this test. Reproduce it with [`benchmarks/`](benchmarks/).</sub>
+
+How it's built:
+- **Per-cluster isolation.** Each connection has its own `MongoClient` and pool, plus a 5 s server-selection timeout.
+- **Never blocks the UI.** The server is threaded. Requests wait at most 2 s, then continue as background jobs you can poll or cancel.
+- **A slow lane for heavy work.** Queries over 60 s run with at most 2 per connection, so metadata calls stay instant.
+- **Caching and bounded reads.** Database and collection lists are cached for 60 s and stats for 30 s. Estimated counts come first, and schema analysis uses a bounded sample.
+- **Read-only by code.** There are no write calls, `$out`/`$merge` are rejected, `allowDiskUse` is off, and reads use `secondaryPreferred`.
 
 ---
 
+<a id="run"></a>
 ## Run
+
+**Windows, no Python needed:** download `Decompass.exe` from the
+[latest release](https://github.com/akso7077/decompass/releases/latest) and
+double-click it.
+
+**From source, any OS:**
+
+```bash
+git clone https://github.com/akso7077/decompass
+cd decompass
+```
 
 Requirements: Python 3.10+, with `flask`, `pymongo` and `waitress` (see `requirements.txt`; waitress is only
   used by `--serve` mode).
@@ -239,3 +292,11 @@ Notes:
 - **Sidebar width** — drag the divider between the sidebar and the workspace.
 - **Idle connections** sleep automatically and wake on use — leave many saved
   connections without paying for them.
+
+---
+
+## License
+
+[MIT](LICENSE). Decompass is an independent project. It is not affiliated with,
+endorsed by, or sponsored by MongoDB, Inc. "MongoDB", "MongoDB Compass" and
+"mongosh" are trademarks of MongoDB, Inc., used here only descriptively.
