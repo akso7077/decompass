@@ -297,6 +297,5 @@ Notes:
 
 ## License
 
-[MIT](LICENSE). Decompass is an independent project. It is not affiliated with,
-endorsed by, or sponsored by MongoDB, Inc. "MongoDB", "MongoDB Compass" and
-"mongosh" are trademarks of MongoDB, Inc., used here only descriptively.
+[MIT](LICENSE). "MongoDB", "MongoDB Compass" and "mongosh" are trademarks of
+MongoDB, Inc.
